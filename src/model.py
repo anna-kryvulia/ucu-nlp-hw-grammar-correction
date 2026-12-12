@@ -4,6 +4,8 @@ import csv
 import os
 from pathlib import Path
 
+import pandas as pd
+
 os.environ['CUDA_VISIBLE_DEVICES'] = os.environ.get('CUDA_VISIBLE_DEVICES', '0').split(',')[0]
 
 import torch
@@ -25,7 +27,8 @@ SYSTEM = (
 
 def encode_prompt(tokenizer, source):
     messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": source}]
-    return tokenizer.apply_chat_template(messages, tokenize=True, add_generation_prompt=True, return_dict=False)
+    return tokenizer.apply_chat_template(messages, tokenize=True, add_generation_prompt=True, return_dict=False,
+                                         enable_thinking=False)
 
 
 def load_rows(data, test_run=False):
@@ -47,8 +50,8 @@ def pick_device(dtype=None):
     return 'cpu', dtype or torch.float32
 
 
-def load_tokenizer():
-    tokenizer = AutoTokenizer.from_pretrained(MODEL, revision=REVISION)
+def load_tokenizer(name=MODEL, revision=REVISION):
+    tokenizer = AutoTokenizer.from_pretrained(name, revision=revision)
     tokenizer.padding_side = 'right'
     return tokenizer
 
@@ -67,13 +70,13 @@ def build_examples(tokenizer, rows, test_run=False):
     return examples
 
 
-def load_model():
+def load_model(name=MODEL, revision=REVISION):
     if not torch.cuda.is_available():
         raise RuntimeError('Select a CUDA GPU to run fine-tuning.')
     set_seed(42)
     bf16 = torch.cuda.get_device_capability(0)[0] >= 8
     model = AutoModelForCausalLM.from_pretrained(
-        MODEL, revision=REVISION, torch_dtype=torch.bfloat16 if bf16 else torch.float16,
+        name, revision=revision, torch_dtype=torch.bfloat16 if bf16 else torch.float16,
         device_map={'': 0}, attn_implementation='sdpa',
     )
     model.config.use_cache = False
@@ -92,7 +95,7 @@ def train(model, tokenizer, examples, output, bf16, test_run=False):
         args=TrainingArguments(
             output_dir=str(output), num_train_epochs=1, max_steps=2 if test_run else -1,
             per_device_train_batch_size=1, gradient_accumulation_steps=1 if test_run else 8,
-            optim='adamw_torch', learning_rate=2e-4, lr_scheduler_type='cosine', warmup_ratio=0.03,
+            optim='adamw_torch', learning_rate=2e-4, lr_scheduler_type='cosine', warmup_steps=0.03,
             bf16=bf16, fp16=not bf16, gradient_checkpointing=True,
             gradient_checkpointing_kwargs={'use_reentrant': False},
             logging_steps=10, save_strategy='no', report_to='none',
@@ -160,3 +163,38 @@ def write_submission(test_rows, predictions, path='submission.csv'):
         writer.writerows((row['id'], text) for row, (text, _) in zip(test_rows, predictions, strict=True))
     fallbacks = sum(outcome != 'generated' for _, outcome in predictions)
     print(f'Saved {len(predictions)} corrections to {submission.resolve()} | Fallbacks {fallbacks}')
+
+
+def pair_tokens(tokenizer, source, target):
+    return len(encode_prompt(tokenizer, source)) + len(tokenizer.encode(target, add_special_tokens=False)) + 1
+
+
+def split_long(tokenizer, rows):
+    result = []
+    for row in rows:
+        sources, targets = row['source'].split('\n'), row['target'].split('\n')
+        if pair_tokens(tokenizer, row['source'], row['target']) <= MAX_TOKENS or len(sources) != len(targets):
+            result.append(row)
+            continue
+        source, target = [], []
+        for s, t in zip(sources, targets):
+            if source and pair_tokens(tokenizer, '\n'.join(source + [s]), '\n'.join(target + [t])) > MAX_TOKENS:
+                result.append({'source': '\n'.join(source), 'target': '\n'.join(target)})
+                source, target = [], []
+            source.append(s)
+            target.append(t)
+        result.append({'source': '\n'.join(source), 'target': '\n'.join(target)})
+    return result
+
+
+def predict_csv(model, tokenizer, df, name, path):
+    done = pd.read_csv(path) if os.path.exists(path) else None
+    todo = df if done is None else df[~df.id.isin(done.id)]
+    for start in range(0, len(todo), 10):
+        part = todo.iloc[start:start + 10]
+        predictions = predict_batch(model, tokenizer, part.source.tolist())
+        new = pd.DataFrame({'id': part.id, name: [text for text, _ in predictions],
+                            'outcome': [outcome for _, outcome in predictions]})
+        done = pd.concat([done, new])
+        done.to_csv(path, index=False)
+        print(f'{len(done)} / {len(df)}')
