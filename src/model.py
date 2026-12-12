@@ -1,10 +1,7 @@
-# helpful functions from qwen_lora notebook
+#from the qwen_lora notebook
 
 import csv
 import os
-import re
-import unicodedata
-from difflib import SequenceMatcher
 from pathlib import Path
 
 os.environ['CUDA_VISIBLE_DEVICES'] = os.environ.get('CUDA_VISIBLE_DEVICES', '0').split(',')[0]
@@ -17,73 +14,6 @@ from transformers import (AutoModelForCausalLM, AutoTokenizer, DataCollatorForSe
 MODEL = 'Qwen/Qwen3-4B-Instruct-2507'
 REVISION = 'cdbee75f17c01a7cc42f958dc650907174af0554'
 MAX_TOKENS = 3072
-
-
-TOKEN = re.compile("[^\\W_]+(?:['’][^\\W_]+)*|[^\\s]")
-
-
-def normalize(text):
-    return unicodedata.normalize("NFC", text.replace("\r\n", "\n").replace("\r", "\n")).strip()
-
-
-def replacement_edits(source, revised, start, end, revised_start, revised_end):
-    """Split word and punctuation changes when the two spans have the same word count."""
-    source_words = [i for i in range(start, end) if source[i][0].isalnum()]
-    revised_words = [i for i in range(revised_start, revised_end) if revised[i][0].isalnum()]
-    if len(source_words) != len(revised_words):
-        yield start, end, tuple(revised[revised_start:revised_end])
-        return
-    for position, revised_position in zip([*source_words, end], [*revised_words, revised_end]):
-        before = source[start:position]
-        after = revised[revised_start:revised_position]
-        if before != after:
-            yield start, position, tuple(after)
-        if position < end and source[position] != revised[revised_position]:
-            yield position, position + 1, (revised[revised_position],)
-        start = position + 1
-        revised_start = revised_position + 1
-
-
-def extract_edits(source_tokens, revised_tokens):
-    """Return edits as (source start, source end, replacement tokens)."""
-    if source_tokens == revised_tokens:
-        return set()
-    edits = set()
-    alignment = SequenceMatcher(None, source_tokens, revised_tokens, autojunk=False)
-    for operation, start, end, revised_start, revised_end in alignment.get_opcodes():
-        if operation == "equal":
-            continue
-        if operation == "replace":
-            edits.update(replacement_edits(source_tokens, revised_tokens, start, end, revised_start, revised_end))
-        else:
-            edits.add((start, end, tuple(revised_tokens[revised_start:revised_end])))
-    return edits
-
-
-def edit_counts(source, reference, prediction):
-    """Count matching, extra, and missed edits against one referenced document."""
-    original = TOKEN.findall(normalize(source))
-    gold = extract_edits(original, TOKEN.findall(normalize(reference)))
-    proposed = extract_edits(original, TOKEN.findall(normalize(prediction)))
-    matched = len(gold & proposed)
-    return matched, len(proposed) - matched, len(gold) - matched
-
-
-def edit_metrics(counts):
-    """Micro-average over the supplied documents."""
-    matched = extra = missed = 0
-    for true_positive, false_positive, false_negative in counts:
-        matched += true_positive
-        extra += false_positive
-        missed += false_negative
-    if matched == extra == missed == 0:
-        precision = recall = f1 = 1.0
-    else:
-        precision = matched / (matched + extra) if matched + extra else 0.0
-        recall = matched / (matched + missed) if matched + missed else 0.0
-        f1 = 2 * matched / (2 * matched + extra + missed)
-    return {"f1": f1, "precision": precision, "recall": recall,
-            "tp": matched, "fp": extra, "fn": missed}
 
 
 SYSTEM = (
@@ -219,60 +149,3 @@ def write_submission(test_rows, predictions, path='submission.csv'):
         writer.writerows((row['id'], text) for row, (text, _) in zip(test_rows, predictions, strict=True))
     fallbacks = sum(outcome != 'generated' for _, outcome in predictions)
     print(f'Saved {len(predictions)} corrections to {submission.resolve()} | Fallbacks {fallbacks}')
-
-
-def print_edits(source, reference, prediction):
-    """Print matched, extra and missed edits of a prediction against the reference."""
-    source_tokens = TOKEN.findall(normalize(source))
-    reference_edits = extract_edits(source_tokens, TOKEN.findall(normalize(reference)))
-    predicted_edits = extract_edits(source_tokens, TOKEN.findall(normalize(prediction)))
-
-    print(f'Original    {source}')
-    print(f'Reference   {reference}')
-    print(f'Prediction  {prediction}')
-    print()
-    for label, edits in (
-        ('Matched', reference_edits & predicted_edits),
-        ('Extra', predicted_edits - reference_edits),
-        ('Missed', reference_edits - predicted_edits),
-    ):
-        for start, end, replacement in sorted(edits):
-            before = ' '.join(source_tokens[start:end]) or 'NaN'
-            after = ' '.join(replacement) or 'NaN'
-            print(f'{label:<7} {before} -> {after}')
-
-    scores = edit_metrics([edit_counts(source, reference, prediction)])
-    print(f"\nEdit F1 {scores['f1']:.2f} | Precision {scores['precision']:.2f} | Recall {scores['recall']:.2f}")
-
-WORD = re.compile('[0-9a-zа-яіїєґ]', re.I)
-
-
-def get_edits(source, target):
-    """Edits as readable (before, after) text, restored from token positions."""
-    src = TOKEN.findall(normalize(source))
-    for start, end, replacement in extract_edits(src, TOKEN.findall(normalize(target))):
-        yield ' '.join(src[start:end]) or 'NaN', ' '.join(replacement) or 'NaN'
-
-
-def euphony(b, a):
-    b, a = b.lower(), a.lower()
-    return {b, a} <= {'з', 'із', 'зі'} or (b[1:] == a[1:] and {b[0], a[0]} in ({'в', 'у'}, {'і', 'й'}))
-
-
-def label(before, after):
-    b = [t for t in before.split() if WORD.search(t)]
-    a = [t for t in after.split() if WORD.search(t)]
-    if not b and not a:
-        return 'punctuation'
-    if before.lower() == after.lower():
-        return 'case'
-    if not b:
-        return 'word inserted'
-    if not a:
-        return 'word deleted'
-    if len(b) == len(a) == 1 and euphony(b[0], a[0]):
-        return 'euphony (в/у, і/й, з/із)'
-    if len(b) == len(a) == 1:
-        similar = SequenceMatcher(None, b[0].lower(), a[0].lower()).ratio() >= 0.5
-        return 'spelling / word form' if similar else 'word replaced'
-    return 'multi-word'
