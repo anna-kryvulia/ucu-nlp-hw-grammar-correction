@@ -36,6 +36,17 @@ def load_rows(data, test_run=False):
     return rows
 
 
+def pick_device(dtype=None):
+
+    if torch.cuda.is_available():
+        return 'cuda', dtype or (torch.bfloat16 if torch.cuda.get_device_capability(0)[0] >= 8 else torch.float16)
+
+    if torch.backends.mps.is_available():
+        return 'mps', dtype or torch.float16
+        
+    return 'cpu', dtype or torch.float32
+
+
 def load_tokenizer():
     tokenizer = AutoTokenizer.from_pretrained(MODEL, revision=REVISION)
     tokenizer.padding_side = 'right'
