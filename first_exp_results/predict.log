@@ -1,0 +1,12 @@
+nohup: ignoring input
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights:   9%|▉         | 36/398 [00:00<00:01, 357.74it/s]Loading weights:  18%|█▊        | 72/398 [00:00<00:00, 332.66it/s]Loading weights:  27%|██▋       | 106/398 [00:00<00:00, 330.32it/s]Loading weights:  35%|███▌      | 140/398 [00:00<00:01, 257.25it/s]Loading weights:  42%|████▏     | 168/398 [00:00<00:00, 263.18it/s]Loading weights:  49%|████▉     | 196/398 [00:00<00:00, 266.50it/s]Loading weights:  56%|█████▋    | 224/398 [00:00<00:00, 265.69it/s]Loading weights:  64%|██████▍   | 256/398 [00:00<00:00, 277.36it/s]Loading weights:  72%|███████▏  | 286/398 [00:01<00:00, 282.16it/s]Loading weights:  79%|███████▉  | 315/398 [00:01<00:00, 281.61it/s]Loading weights:  86%|████████▋ | 344/398 [00:01<00:00, 231.05it/s]Loading weights:  93%|█████████▎| 372/398 [00:01<00:00, 242.65it/s]Loading weights: 100%|██████████| 398/398 [00:01<00:00, 279.52it/s]
+10 / 170
+20 / 170
+30 / 170
+40 / 170
+50 / 170
+60 / 170
+70 / 170
+80 / 170
+90 / 170

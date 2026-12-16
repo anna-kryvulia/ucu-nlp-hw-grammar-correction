@@ -1,0 +1,4 @@
+[NbConvertApp] Converting notebook 05_experiment_chunks.ipynb to notebook
+[IPKernelApp] WARNING | Kernel is running over TCP without encryption. All communication (including code and outputs) is sent in plain text and is susceptible to eavesdropping. Use IPC transport or launch with kernel manager-provisioned CurveZMQ keys to enable transport encryption.
+[W1212 19:57:28.198371680 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 1692401664 bytes (free: 343015424, total: 25298141184).
+[NbConvertApp] Writing 46765 bytes to 05_experiment_chunks.ipynb
