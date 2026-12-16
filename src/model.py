@@ -16,6 +16,7 @@ from transformers import (AutoModelForCausalLM, AutoTokenizer, DataCollatorForSe
 MODEL = 'Qwen/Qwen3-4B-Instruct-2507'
 REVISION = 'cdbee75f17c01a7cc42f958dc650907174af0554'
 MAX_TOKENS = 3072
+TARGETS = ['q_proj', 'k_proj', 'v_proj', 'o_proj', 'gate_proj', 'up_proj', 'down_proj']
 
 
 SYSTEM = (
@@ -70,7 +71,7 @@ def build_examples(tokenizer, rows, test_run=False):
     return examples
 
 
-def load_model(name=MODEL, revision=REVISION):
+def load_model(name=MODEL, revision=REVISION, targets=TARGETS):
     if not torch.cuda.is_available():
         raise RuntimeError('Select a CUDA GPU to run fine-tuning.')
     set_seed(42)
@@ -82,7 +83,7 @@ def load_model(name=MODEL, revision=REVISION):
     model.config.use_cache = False
     model = get_peft_model(model, LoraConfig(
         r=16, lora_alpha=32, lora_dropout=0.05, task_type='CAUSAL_LM',
-        target_modules=['q_proj', 'k_proj', 'v_proj', 'o_proj', 'gate_proj', 'up_proj', 'down_proj'],
+        target_modules=targets,
     ))
     return model, bf16
 
