@@ -88,13 +88,13 @@ def load_model(name=MODEL, revision=REVISION, targets=TARGETS):
     return model, bf16
 
 
-def train(model, tokenizer, examples, output, bf16, test_run=False):
+def train(model, tokenizer, examples, output, bf16, test_run=False, epochs=1):
     trainer = Trainer(
         model=model,
         train_dataset=examples,
         data_collator=DataCollatorForSeq2Seq(tokenizer, pad_to_multiple_of=8),
         args=TrainingArguments(
-            output_dir=str(output), num_train_epochs=1, max_steps=2 if test_run else -1,
+            output_dir=str(output), num_train_epochs=epochs, max_steps=2 if test_run else -1,
             per_device_train_batch_size=1, gradient_accumulation_steps=1 if test_run else 8,
             optim='adamw_torch', learning_rate=2e-4, lr_scheduler_type='cosine', warmup_steps=0.03,
             bf16=bf16, fp16=not bf16, gradient_checkpointing=True,
