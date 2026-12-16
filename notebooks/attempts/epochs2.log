@@ -1,0 +1,15 @@
+10.9s	/kaggle/input/datasets/annakryvulia/gec-splits:
+11.1s	ATTRIBUTION.md	   sample_submission.csv  train_split.csv   val.csv
+11.1s	gec-edit-f1.ipynb  test.csv		  val_baseline.csv  val_finetune.csv
+11.1s	qwen_lora.ipynb    train.csv		  val_chunks.csv
+27.0s	Found existing installation: torchao 0.10.0
+27.4s	  Successfully uninstalled torchao-0.10.0
+61.8s	Training examples 1349 | Skipped 7
+10788.3s	31.6 s/step
+10789.0s	Saved LoRA adapter to /kaggle/outputs/epochs2
+11146.4s	Exception encountered at "In [11]":
+11146.4s	      1 val_df = pd.read_csv("/kaggle/input/datasets/annakryvulia/gec-splits/val.csv")
+11146.4s	----> 2 predict_csv(model, tokenizer, val_df, NAME, f"../data/val_{NAME}.csv")
+11146.4s	/kaggle/working/repo/src/model.py in predict_csv(model, tokenizer, df, name, path)
+11146.4s	--> 200         done.to_csv(path, index=False)
+11146.4s	OSError: Cannot save file into a non-existent directory: '../data'
